@@ -120,7 +120,7 @@
       toetsen: "◀ ▶ dag  ·  ▲ ▼ lijst  ·  OK kiezen", inst: "Instellingen", bewaard: "De keuzes blijven bewaard op dit toestel.",
       terug: "← Terug naar het programma", hGroep: "Zendergroepen", uGroep: "Alleen bij DAZN en Play Sports is bekend of een uitzending live is.",
       hTaal: "Taal van de zender", hSport: "Sporten", aan: "Alles aan", uit: "Alles uit", hZender: "Zenders",
-      uZender: "Zenders met sport in de komende dagen, volgens de gekozen groepen en talen.", hScherm: "Scherm", licht: "Lichte modus", herstel: "Standaardinstellingen herstellen" },
+      uZender: "Alle zenders waarop naar sport wordt gezocht, volgens de gekozen groepen en talen.", hScherm: "Scherm", licht: "Lichte modus", herstel: "Standaardinstellingen herstellen" },
     FR: { dagen: ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"],
       maanden: ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"],
       groepen: { orange: "Orange Sports", algemeen: "Chaînes générales", sport: "Motor Vision + (avec rediffusions)" },
@@ -132,7 +132,7 @@
       toetsen: "◀ ▶ jour  ·  ▲ ▼ liste  ·  OK choisir", inst: "Réglages", bewaard: "Les choix restent enregistrés sur cet appareil.",
       terug: "← Retour au programme", hGroep: "Groupes de chaînes", uGroep: "Le direct n'est connu que pour DAZN et Play Sports.",
       hTaal: "Langue de la chaîne", hSport: "Sports", aan: "Tout activer", uit: "Tout désactiver", hZender: "Chaînes",
-      uZender: "Chaînes avec du sport dans les prochains jours, selon les groupes et langues choisis.", hScherm: "Écran", licht: "Mode clair", herstel: "Rétablir les réglages de départ" },
+      uZender: "Toutes les chaînes où le sport est recherché, selon les groupes et langues choisis.", hScherm: "Écran", licht: "Mode clair", herstel: "Rétablir les réglages de départ" },
     EN: { dagen: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
       maanden: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
       groepen: { orange: "Orange Sports", algemeen: "General channels", sport: "Motor Vision + (with repeats)" },
@@ -144,7 +144,7 @@
       toetsen: "◀ ▶ day  ·  ▲ ▼ list  ·  OK select", inst: "Settings", bewaard: "Your choices are saved on this device.",
       terug: "← Back to the programme", hGroep: "Channel groups", uGroep: "Live is only known for DAZN and Play Sports.",
       hTaal: "Channel language", hSport: "Sports", aan: "All on", uit: "All off", hZender: "Channels",
-      uZender: "Channels showing sport in the coming days, for the chosen groups and languages.", hScherm: "Screen", licht: "Light mode", herstel: "Restore default settings" }
+      uZender: "All channels searched for sport, for the chosen groups and languages.", hScherm: "Screen", licht: "Light mode", herstel: "Restore default settings" }
   };
   var GROEPEN = ["orange", "algemeen", "sport"], TALEN = ["FR", "NL", "XX"];
   var BRON = { guide: function () { return "DAZN, " + T().groepen.algemeen; }, playsports: function () { return "Play Sports 1, 2"; },
@@ -320,7 +320,10 @@
 
     P().items.forEach(function (x) {
       sporten[x.sport] = 1;
-      x.z.forEach(function (z) { if (z.nr && zenderBasis(z)) zenders[zid(z)] = z; });
+    });
+    // Toutes les chaînes lues dans le guide, sauf les radios et chaînes adultes (800 et plus) et Netflix, Disney+.
+    P().chaines.forEach(function (z) {
+      if (z.nr && z.nr < 800 && !/^(netflix|disney\+)/i.test(z.n) && zenderBasis(z)) zenders[zid(z)] = z;
     });
     sporten = Object.keys(sporten).sort(function (a, b) { return sportNaam(a).localeCompare(sportNaam(b)); });
     c = sectie(T().hSport);
@@ -328,9 +331,15 @@
     chip(c, T().aan, null, alle(1)); chip(c, T().uit, null, alle(0));
     sporten.forEach(function (s) { chip(c, sportNaam(s), sportAan(s), wissel(keuze.sporten, s)); });
 
-    c = sectie(T().hZender, T().uZender);
-    Object.keys(zenders).map(function (k) { return zenders[k]; }).sort(function (a, b) { return a.nr - b.nr; })
-      .forEach(function (z) { chip(c, z.nr + " " + z.n + " " + z.l.replace("--", "") + (z.r ? " " + z.r : ""), keuze.zenders[zid(z)] !== 0, wissel(keuze.zenders, zid(z))); });
+    var eersteLot = true;
+    GROEPEN.forEach(function (g) {
+      var lot = Object.keys(zenders).map(function (k) { return zenders[k]; }).filter(function (z) { return z.g === g; });
+      if (!lot.length) return;
+      c = sectie(T().hZender + " : " + T().groepen[g], eersteLot ? T().uZender : "");
+      eersteLot = false;
+      lot.sort(function (a, b) { return a.nr - b.nr; })
+        .forEach(function (z) { chip(c, z.nr + " " + z.n + " " + z.l.replace("--", "") + (z.r ? " " + z.r : ""), keuze.zenders[zid(z)] !== 0, wissel(keuze.zenders, zid(z))); });
+    });
 
     c = sectie(T().hScherm);
     chip(c, T().licht, keuze.licht, function (b) { keuze.licht = keuze.licht ? 0 : 1; bewaar(); thema(); b.setAttribute("aria-pressed", !!keuze.licht); });
