@@ -1,0 +1,41 @@
+name: Sport TV VOO
+ 
+on:
+  schedule:
+    - cron: "23 2,8,14 * * *"   # trois fois par jour (heure UTC)
+  workflow_dispatch:            # bouton "Run workflow"
+  push:
+    branches: [main]
+ 
+permissions:
+  contents: write
+ 
+concurrency:
+  group: sport-tv-voo
+ 
+jobs:
+  mettre-a-jour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+ 
+      - name: Lire les programmes VOO
+        id: lecture
+        continue-on-error: true
+        run: python3 recuperer.py
+ 
+      - name: Enregistrer le résultat
+        run: |
+          printf '{"state":"%s","value":"%s","t":"%s"}' "$([ "${{ steps.lecture.outcome }}" = "success" ] && echo ok || echo down)" "$([ "${{ steps.lecture.outcome }}" = "success" ] && echo ok || echo lecture)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add programme.js latest.json
+          git diff --cached --quiet || (git commit -m "Mise à jour du programme" && git pull --rebase && git push)
+ 
+      - name: Signaler une lecture en échec
+        if: steps.lecture.outcome == 'failure'
+        run: |
+          echo "Une source n'a pas pu être lue. Voir l'étape 'Lire les programmes VOO'."
+          exit 1
+ 
