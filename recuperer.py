@@ -208,6 +208,15 @@ def ecarter(lignes, retires):
     return gardees
 
 
+# Longues émissions qui enchaînent plusieurs sports : le guide ne peut pas dire si tout est en direct.
+LONGUES = re.compile(r"sportschau|sportstudio|studio sport live", re.I)
+
+
+def longue_emission(x):
+    """Sur une chaîne générale : jamais « rediffusion », mais « direct non confirmé » si rien ne confirme le direct."""
+    return x["z"][0]["g"] == "algemeen" and (x["e"] - x["s"] >= 3 * 3600000 or bool(LONGUES.search(x["t"])))
+
+
 def etiqueter(lignes, sur, telenet, journal):
     """live = direct confirmé ; redif = rediffusion ; aucun des deux = on ne sait pas.
     sur(chaîne) : vrai si le guide lu signale lui-même les directs de cette chaîne."""
@@ -221,7 +230,7 @@ def etiqueter(lignes, sur, telenet, journal):
             x["live"] = True
         affiche = x["t"].lower() if AFFICHE.search(x["t"]) and sport in SPORTS_EQUIPES else None
         deja = affiche in passes and x["s"] - passes[affiche] < 3 * 86400000
-        if not x["live"] and (any(sur(z) for z in x["z"]) or ailleurs or deja):
+        if not x["live"] and not longue_emission(x) and (any(sur(z) for z in x["z"]) or ailleurs or deja):
             x["redif"] = True
         if affiche:
             passes[affiche] = x["s"]
