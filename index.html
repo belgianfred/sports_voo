@@ -21,6 +21,7 @@
   header { flex:none; background:var(--entete); color:#fff; padding:.6rem 1rem 0; }
   .barre { display:flex; align-items:center; }
   h1 { font-size:1.15rem; margin:0; flex:1; letter-spacing:.02em; }
+  .barre img { height:1.9rem; margin-right:.6rem; }
   #aanbod { font-weight:700; font-size:.85rem; margin-right:1rem; color:#ff9a4d; }
   #klok { font-weight:700; font-size:1.15rem; margin-right:1rem; font-variant-numeric:tabular-nums; }
   #open { background:#24323e; border-radius:.5rem; padding:.55rem .9rem; font-weight:700; border:.2rem solid transparent; }
@@ -80,7 +81,7 @@
     .sport { display:inline; }
     .zenders { flex:none; max-width:46%; justify-content:flex-end; }
   }
-  @media (max-width:899px) { #aanbod, #open span { display:none; } #klok, #talen { margin-right:.5rem; } #talen button { padding:.45rem .5rem; } #open { padding:.45rem .7rem; } .zenders { width:100%; } .zender { margin-left:0; margin-right:.35rem; } .toetsen { display:none; } }
+  @media (max-width:899px) { .barre img, #aanbod, #open span { display:none; } #klok, #talen { margin-right:.5rem; } #talen button { padding:.45rem .5rem; } #open { padding:.45rem .7rem; } .zenders { width:100%; } .zender { margin-left:0; margin-right:.35rem; } .toetsen { display:none; } }
   @media (max-width:430px) { #klok { display:none; } }
 </style>
 </head>
@@ -89,7 +90,8 @@
   <header>
     <div class="barre">
       <h1>SPORT TV VOO</h1>
-      <span id="aanbod">VOO + Orange Sports</span>
+      <img alt="VOO" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii05MC43IC0uMDUgMTE0LjEgNDYuNzIiPjxnIHRyYW5zZm9ybT0ic2NhbGUoMSwtMSkiPjxwYXRoIGZpbGw9IiNmZmYiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zMy42NSwtMjMuMykgc2NhbGUoLjk4LC45NykgdHJhbnNsYXRlKDMzLjY1LDIzLjMpIiBkPSJtMCAwYy02LjYxNSAwLTEyLjU4LTIuNzU5LTE2LjgyMi03LjE4NS00LjI0IDQuNDI2LTEwLjIwNiA3LjE4NS0xNi44MjEgNy4xODUtNi42MjEgMC0xMi41OTItMi43NjUtMTYuODMzLTcuMTk2LTQuMjQyIDQuNDMxLTEwLjIxMyA3LjE5Ni0xNi44MzIgNy4xOTYtMTIuODcxIDAtMjMuMzA3LTEwLjQzMy0yMy4zMDctMjMuMzA2IDAtMTIuODcyIDEwLjQzNi0yMy4zMDYgMjMuMzA3LTIzLjMwNiA2LjYxOSAwIDEyLjU5IDIuNzYyIDE2LjgzMiA3LjE5NSA0LjI0MS00LjQzMyAxMC4yMTItNy4xOTUgMTYuODMzLTcuMTk1IDYuNjE1IDAgMTIuNTgxIDIuNzYgMTYuODIxIDcuMTgzIDQuMjQyLTQuNDIzIDEwLjIwNy03LjE4MyAxNi44MjItNy4xODMgMTIuODczIDAgMjMuMzA3IDEwLjQzNCAyMy4zMDcgMjMuMzA2IDAgMTIuODczLTEwLjQzNCAyMy4zMDYtMjMuMzA3IDIzLjMwNiIvPjxwYXRoIGZpbGw9IiNkNDAwN2EiIGQ9Im0wIDBjLTYuNjE1IDAtMTIuNTgtMi43NTktMTYuODIyLTcuMTg1LTQuMjQgNC40MjYtMTAuMjA2IDcuMTg1LTE2LjgyMSA3LjE4NS02LjYyMSAwLTEyLjU5Mi0yLjc2NS0xNi44MzMtNy4xOTYtNC4yNDIgNC40MzEtMTAuMjEzIDcuMTk2LTE2LjgzMiA3LjE5Ni0xMi44NzEgMC0yMy4zMDctMTAuNDMzLTIzLjMwNy0yMy4zMDYgMC0xMi44NzIgMTAuNDM2LTIzLjMwNiAyMy4zMDctMjMuMzA2IDYuNjE5IDAgMTIuNTkgMi43NjIgMTYuODMyIDcuMTk1IDQuMjQxLTQuNDMzIDEwLjIxMi03LjE5NSAxNi44MzMtNy4xOTUgNi42MTUgMCAxMi41ODEgMi43NiAxNi44MjEgNy4xODMgNC4yNDItNC40MjMgMTAuMjA3LTcuMTgzIDE2LjgyMi03LjE4MyAxMi44NzMgMCAyMy4zMDcgMTAuNDM0IDIzLjMwNyAyMy4zMDYgMCAxMi44NzMtMTAuNDM0IDIzLjMwNi0yMy4zMDcgMjMuMzA2bS01NC45ODMtMTguNzM4LTkuMTc0LTE0LjA4OWMtMC43MjItMS4xMDctMS45MjgtMS43MDctMy4xNTgtMS43MDgtMS4yMzUgMC4wMDEtMi40NCAwLjYwMS0zLjE2MiAxLjcwOGwtOS4xNzIgMTQuMDg5Yy0xLjEzMiAxLjczOC0wLjYzNCA0LjA2IDEuMTEyIDUuMTg3IDEuNzQzIDEuMTI1IDQuMDc2IDAuNjMyIDUuMjA2LTEuMTA3bDYuMDE2LTkuMjM2IDYuMDExIDkuMjM2YzEuMTMgMS43MzkgMy40NjMgMi4yMzIgNS4yMDcgMS4xMDcgMS43NDgtMS4xMjcgMi4yNDQtMy40NDkgMS4xMTQtNS4xODdtMjEuMzI5LTE0LjkwNmMtNS43MTYgMC0xMC4zNDcgNC42MzEtMTAuMzQ3IDEwLjM0OSAwIDUuNzEzIDQuNjMxIDEwLjM0NyAxMC4zNDcgMTAuMzQ3IDUuNzE1IDAgMTAuMzQ4LTQuNjM0IDEwLjM0OC0xMC4zNDcgMC01LjcxOC00LjYzMS0xMC4zNDktMTAuMzQ4LTEwLjM0OW0zMy42NDQgMGMtNS43MTUgMC0xMC4zNDggNC42MzEtMTAuMzQ4IDEwLjM0OSAwIDUuNzEzIDQuNjMzIDEwLjM0NyAxMC4zNDggMTAuMzQ3czEwLjM0OC00LjYzNCAxMC4zNDgtMTAuMzQ3YzAtNS43MTgtNC42MzItMTAuMzQ5LTEwLjM0OC0xMC4zNDkiLz48L2c+PC9zdmc+">
+      <span id="aanbod">Orange Sports</span>
       <span id="klok"></span>
       <div id="talen"><button type="button" lang="fr">FR</button><button type="button" lang="nl">NL</button><button type="button" lang="en">ENG</button></div>
       <button id="open" type="button">⚙<span></span></button>
