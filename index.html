@@ -26,6 +26,8 @@
   #klok { font-weight:700; font-size:1.15rem; margin-right:1rem; font-variant-numeric:tabular-nums; }
   #open { background:#24323e; border-radius:.5rem; padding:.55rem .9rem; font-weight:700; border:.2rem solid transparent; }
   #open span { margin-left:.4rem; }
+  #direct { background:#24323e; border-radius:.5rem; padding:.55rem .7rem; font-weight:700; border:.2rem solid transparent; margin-right:1rem; }
+  #direct[aria-pressed=true] { background:var(--live); }
   #talen { display:flex; margin-right:1rem; }
   #talen button { background:#24323e; padding:.55rem .7rem; font-weight:700; border:.2rem solid transparent; border-radius:.5rem; margin-left:.3rem; }
   #talen button[aria-pressed=true] { background:var(--violet); }
@@ -36,7 +38,7 @@
   #dagen small { display:block; font-size:.75rem; }
   #dagen b { font-size:1.05rem; }
   #dagen button[aria-pressed=true] { background:var(--violet); }
-  #open:focus, #talen button:focus, #dagen button:focus { border-color:#ffc421; }
+  #open:focus, #direct:focus, #talen button:focus, #dagen button:focus { border-color:#ffc421; }
   #lijst { flex:1; overflow-y:auto; padding:.6rem 1rem 1rem; }
   .rij { display:flex; align-items:center; background:var(--carte); border:.2rem solid transparent; border-radius:.6rem;
          padding:.5rem .8rem; margin-bottom:.45rem; flex-wrap:wrap; }
@@ -68,6 +70,9 @@
                   margin:0 .45rem .45rem 0; font-weight:600; color:var(--doux); }
   .chips button[aria-pressed=true] { background:var(--violet); color:#fff; border-color:var(--violet); }
   .chips button[aria-pressed=true]::before { content:"✓ "; }
+  .rijtje { display:block; }
+  .rijtje button { display:block; width:100%; max-width:34rem; text-align:left; margin:0 0 .3rem; padding:.35rem .8rem; }
+  .rijtje b { display:inline-block; min-width:3.2rem; }
   .chips button.actie { color:var(--texte); background:var(--carte2); }
   .chips button:focus { border-color:var(--focus); }
   /* TV et PC : tout grandit avec la largeur de l'écran. */
@@ -81,7 +86,7 @@
     .sport { display:inline; }
     .zenders { flex:none; max-width:46%; justify-content:flex-end; }
   }
-  @media (max-width:899px) { .barre img, #aanbod, #open span { display:none; } #klok, #talen { margin-right:.5rem; } #talen button { padding:.45rem .5rem; } #open { padding:.45rem .7rem; } .zenders { width:100%; } .zender { margin-left:0; margin-right:.35rem; } .toetsen { display:none; } }
+  @media (max-width:899px) { .barre { flex-wrap:wrap; } h1 { flex:1 0 100%; margin-bottom:.35rem; } #open { margin-left:auto; } .barre img, #aanbod, #open span { display:none; } #klok, #talen { margin-right:.5rem; } #talen button { padding:.45rem .5rem; } #open, #direct { padding:.45rem .7rem; } #direct { margin-right:.5rem; font-size:.8rem; } .zenders { width:100%; } .zender { margin-left:0; margin-right:.35rem; } .toetsen { display:none; } }
   @media (max-width:430px) { #klok { display:none; } }
 </style>
 </head>
@@ -94,6 +99,7 @@
       <span id="aanbod">Orange Sports</span>
       <span id="klok"></span>
       <div id="talen"><button type="button" lang="fr">FR</button><button type="button" lang="nl">NL</button><button type="button" lang="en">ENG</button></div>
+      <button id="direct" type="button"></button>
       <button id="open" type="button">⚙<span></span></button>
     </div>
     <div id="dagen"></div>
@@ -112,46 +118,43 @@
   var TEKST = {
     NL: { dagen: ["zo", "ma", "di", "wo", "do", "vr", "za"],
       maanden: ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"],
-      groepen: { orange: "Orange Sports", algemeen: "Algemene zenders", sport: "Motor Vision + (met herhalingen)" },
-      talen: { NL: "Nederlands", FR: "Frans", XX: "Andere talen" }, sporten: {},
-      vandaag: "Vandaag", morgen: "Morgen", tot: "tot", volgt: "uur volgt", onzeker: "live niet bevestigd", nu: "NU BEZIG",
+      groepen: { orange: "Orange Sports (DAZN + Play Sports + VOOsport World)", algemeen: "Algemene zenders" }, sporten: {},
+      vandaag: "Vandaag", morgen: "Morgen", tot: "tot", volgt: "uur volgt", onzeker: "live niet bevestigd", herhaling: "herhaling", alleen: "Alleen live", nu: "NU BEZIG",
       laden: "Het programma kan niet worden geladen.", oud: "Niet bijgewerkt, mogelijk verouderd: ",
       leeg: "Geen sport gevonden voor deze dag met de gekozen instellingen.", pied: "Uren = begin van de uitzending · Laatste update: ",
       toetsen: "◀ ▶ dag  ·  ▲ ▼ lijst  ·  OK kiezen", inst: "Instellingen", bewaard: "De keuzes blijven bewaard op dit toestel.",
-      terug: "← Terug naar het programma", hGroep: "Zendergroepen", uGroep: "Alleen bij DAZN en Play Sports is bekend of een uitzending live is.",
-      hTaal: "Taal van de zender", hSport: "Sporten", aan: "Alles aan", uit: "Alles uit", hZender: "Zenders",
-      uZender: "Alle zenders waarop naar sport wordt gezocht, volgens de gekozen groepen en talen.", hScherm: "Scherm", licht: "Lichte modus", herstel: "Standaardinstellingen herstellen" },
+      terug: "← Terug naar het programma", hGroep: "Zendergroepen", uGroep: "Elke uitzending krijgt een label: LIVE, live niet bevestigd of herhaling.",
+      hSport: "Sporten", aan: "Alles aan", uit: "Alles uit", hZender: "Zenders",
+      uZender: "Alle zenders waarop naar sport wordt gezocht. Grijs = uitgeschakeld.", hScherm: "Scherm", licht: "Lichte modus", herstel: "Standaardinstellingen herstellen" },
     FR: { dagen: ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"],
       maanden: ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"],
-      groepen: { orange: "Orange Sports", algemeen: "Chaînes générales", sport: "Motor Vision + (avec rediffusions)" },
-      talen: { NL: "Néerlandais", FR: "Français", XX: "Autres langues" },
+      groepen: { orange: "Orange Sports (DAZN + Play Sports + VOOsport World)", algemeen: "Chaînes générales" },
       sporten: { "American football": "Football américain", Veldrijden: "Cyclo-cross", Zaalvoetbal: "Futsal", Mountainbike: "VTT", Basketbal: "Basket", Volleybal: "Volley", Handbal: "Handball", IJshockey: "Hockey sur glace", Tafeltennis: "Tennis de table", Darts: "Fléchettes", Autosport: "Sport auto", Wintersport: "Sports d'hiver", Vechtsport: "Sports de combat", Paardensport: "Équitation", Atletiek: "Athlétisme", Watersport: "Sports nautiques", Honkbal: "Baseball", Triatlon: "Triathlon", Turnen: "Gymnastique", Wielrennen: "Cyclisme", Voetbal: "Football", "Andere sport": "Autre sport", "Samenvattingen en magazines": "Résumés et magazines" },
-      vandaag: "Auj.", morgen: "Demain", tot: "à", volgt: "heure à venir", onzeker: "direct non confirmé", nu: "EN COURS",
+      vandaag: "Auj.", morgen: "Demain", tot: "à", volgt: "heure à venir", onzeker: "direct non confirmé", herhaling: "rediffusion", alleen: "Directs seulement", nu: "EN COURS",
       laden: "Le programme ne peut pas être chargé.", oud: "Pas mis à jour, données peut-être anciennes : ",
       leeg: "Aucun sport trouvé pour ce jour avec les réglages choisis.", pied: "Heures = début de l'émission · Dernière mise à jour : ",
       toetsen: "◀ ▶ jour  ·  ▲ ▼ liste  ·  OK choisir", inst: "Réglages", bewaard: "Les choix restent enregistrés sur cet appareil.",
-      terug: "← Retour au programme", hGroep: "Groupes de chaînes", uGroep: "Le direct n'est connu que pour DAZN et Play Sports.",
-      hTaal: "Langue de la chaîne", hSport: "Sports", aan: "Tout activer", uit: "Tout désactiver", hZender: "Chaînes",
-      uZender: "Toutes les chaînes où le sport est recherché, selon les groupes et langues choisis.", hScherm: "Écran", licht: "Mode clair", herstel: "Rétablir les réglages de départ" },
+      terug: "← Retour au programme", hGroep: "Groupes de chaînes", uGroep: "Chaque émission porte une mention : LIVE, direct non confirmé ou rediffusion.",
+      hSport: "Sports", aan: "Tout activer", uit: "Tout désactiver", hZender: "Chaînes",
+      uZender: "Toutes les chaînes où le sport est recherché. En gris = désactivée.", hScherm: "Écran", licht: "Mode clair", herstel: "Rétablir les réglages de départ" },
     EN: { dagen: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
       maanden: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-      groepen: { orange: "Orange Sports", algemeen: "General channels", sport: "Motor Vision + (with repeats)" },
-      talen: { NL: "Dutch", FR: "French", XX: "Other languages" },
+      groepen: { orange: "Orange Sports (DAZN + Play Sports + VOOsport World)", algemeen: "General channels" },
       sporten: { Veldrijden: "Cyclo-cross", Zaalvoetbal: "Futsal", Mountainbike: "Mountain bike", Basketbal: "Basketball", Volleybal: "Volleyball", Handbal: "Handball", IJshockey: "Ice hockey", Tafeltennis: "Table tennis", Autosport: "Motorsport", Wintersport: "Winter sports", Vechtsport: "Combat sports", Paardensport: "Equestrian", Atletiek: "Athletics", Watersport: "Water sports", Honkbal: "Baseball", Triatlon: "Triathlon", Turnen: "Gymnastics", Wielrennen: "Cycling", Voetbal: "Football", "Andere sport": "Other sport", "Samenvattingen en magazines": "Highlights and magazines" },
-      vandaag: "Today", morgen: "Tomorrow", tot: "to", volgt: "time to follow", onzeker: "live not confirmed", nu: "ON NOW",
+      vandaag: "Today", morgen: "Tomorrow", tot: "to", volgt: "time to follow", onzeker: "live not confirmed", herhaling: "repeat", alleen: "Live only", nu: "ON NOW",
       laden: "The programme cannot be loaded.", oud: "Not updated, data may be out of date: ",
       leeg: "No sport found for this day with the chosen settings.", pied: "Times = start of the broadcast · Last updated: ",
       toetsen: "◀ ▶ day  ·  ▲ ▼ list  ·  OK select", inst: "Settings", bewaard: "Your choices are saved on this device.",
-      terug: "← Back to the programme", hGroep: "Channel groups", uGroep: "Live is only known for DAZN and Play Sports.",
-      hTaal: "Channel language", hSport: "Sports", aan: "All on", uit: "All off", hZender: "Channels",
-      uZender: "All channels searched for sport, for the chosen groups and languages.", hScherm: "Screen", licht: "Light mode", herstel: "Restore default settings" }
+      terug: "← Back to the programme", hGroep: "Channel groups", uGroep: "Each broadcast is labelled: LIVE, live not confirmed or repeat.",
+      hSport: "Sports", aan: "All on", uit: "All off", hZender: "Channels",
+      uZender: "All channels searched for sport. Grey = switched off.", hScherm: "Screen", licht: "Light mode", herstel: "Restore default settings" }
   };
-  var GROEPEN = ["orange", "algemeen", "sport"], TALEN = ["FR", "NL", "XX"];
+  var GROEPEN = ["orange", "algemeen"];
   var BRON = { guide: function () { return "DAZN, " + T().groepen.algemeen; }, playsports: function () { return "Play Sports 1, 2"; },
                voosport: function () { return "VOOsport World 1, 2"; } };
   function T() { return TEKST[keuze.ui] || TEKST.FR; }
   function sportNaam(s) { return T().sporten[s] || s; }
-  var STANDAARD = { groepen: { orange: 1, algemeen: 1, sport: 0 }, talen: { FR: 1, NL: 1, XX: 0 }, sporten: { "Samenvattingen en magazines": 0 }, zenders: {}, licht: 0, ui: "FR" };
+  var STANDAARD = { groepen: { orange: 1, algemeen: 1 }, sporten: {}, zenders: {}, direct: 0, licht: 0, ui: "FR" };
 
   function $(id) { return document.getElementById(id); }
   function kopie(o) { return JSON.parse(JSON.stringify(o)); }
@@ -190,16 +193,16 @@
   }
   function plus(iso, n) { var d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function P() { return window.PROGRAMME || { items: [], sources: {} }; }
-  function taal(z) { return z.l === "NL" || z.l === "FR" ? z.l : "XX"; }
   function zid(z) { return z.n + "|" + z.l; }
   function sportAan(s) { return keuze.sporten[s] !== 0; }
-  function zenderBasis(z) { return keuze.groepen[z.g] && keuze.talen[taal(z)]; }
-  function zenderAan(z) { return zenderBasis(z) && keuze.zenders[zid(z)] !== 0; }
+  function groep(z) { return z.g === GROEPEN[0] ? z.g : "algemeen"; }
+  // Une chaîne suit son groupe, sauf si elle a été cochée ou décochée elle-même.
+  function zenderAan(z) { var k = keuze.zenders[zid(z)]; return k === undefined ? !!keuze.groepen[groep(z)] : k !== 0; }
 
   function zichtbaar() {
     var t = nu();
     return P().items.filter(function (x) {
-      return x.d >= plus(t.dag, -1) && (x.e === null ? x.d >= t.dag : x.e > t.ms) && sportAan(x.sport) && x.z.some(zenderAan);
+      return x.d >= plus(t.dag, -1) && (x.e === null ? x.d >= t.dag : x.e > t.ms) && sportAan(x.sport) && !(keuze.direct && x.redif) && x.z.some(zenderAan);
     }).map(function (x) {
       // Une émission commencée hier soir et encore en cours est montrée aujourd'hui.
       return { x: x, dag: x.d < t.dag ? t.dag : x.d };
@@ -211,6 +214,7 @@
     $("klok").textContent = t.uur;
     document.documentElement.lang = keuze.ui.toLowerCase();
     $("open").querySelector("span").textContent = T().inst; $("open").setAttribute("aria-label", T().inst);
+    $("direct").textContent = T().alleen; $("direct").setAttribute("aria-pressed", !!keuze.direct);
     $("toetsen").textContent = T().toetsen;
     [].forEach.call($("talen").children, function (b) { b.setAttribute("aria-pressed", b.lang.toUpperCase() === keuze.ui); });
     dagen = [];
@@ -245,7 +249,7 @@
       u.appendChild(el("small", "", x.h ? (x.f ? T().tot + " " + x.f : "") : T().volgt));
       k.appendChild(el("span", "sport", sportNaam(x.sport)));
       if (x.live) k.appendChild(el("span", "live", "LIVE"));
-      else if (x.h) k.appendChild(el("span", "onzeker", T().onzeker));
+      else if (x.h) k.appendChild(el("span", "onzeker", x.redif ? T().herhaling : T().onzeker));
       if (x.s && x.s <= t.ms) k.appendChild(el("span", "nu", T().nu));
       w.appendChild(k); w.appendChild(el("div", "titel", x.t));
       if (x.st) w.appendChild(el("div", "sub", x.st));
@@ -301,11 +305,10 @@
     c.appendChild(b);
     return b;
   }
-  function wissel(kaart, sleutel, alles) {
+  function wissel(kaart, sleutel) {
     return function (b) {
       var aan = b.getAttribute("aria-pressed") === "true";
-      kaart[sleutel] = aan ? 0 : 1; bewaar();
-      if (alles) tekenPaneel(b.getAttribute("data-k")); else b.setAttribute("aria-pressed", !aan);
+      kaart[sleutel] = aan ? 0 : 1; bewaar(); b.setAttribute("aria-pressed", !aan);
     };
   }
   function tekenPaneel(sleutel) {
@@ -314,16 +317,20 @@
     var eerste = chip(c, T().terug, null, sluit);
 
     c = sectie(T().hGroep, T().uGroep);
-    GROEPEN.forEach(function (g) { chip(c, T().groepen[g], keuze.groepen[g], wissel(keuze.groepen, g, true)); });
-    c = sectie(T().hTaal);
-    TALEN.forEach(function (g) { chip(c, T().talen[g], keuze.talen[g], wissel(keuze.talen, g, true)); });
+    GROEPEN.forEach(function (g) { 
+      chip(c, T().groepen[g], keuze.groepen[g], function (b) {
+        keuze.groepen[g] = keuze.groepen[g] ? 0 : 1;
+        P().chaines.forEach(function (z) { if (groep(z) === g) delete keuze.zenders[zid(z)]; });
+        bewaar(); tekenPaneel(b.getAttribute("data-k"));
+      });
+    });
 
     P().items.forEach(function (x) {
       sporten[x.sport] = 1;
     });
     // Toutes les chaînes lues dans le guide, sauf les radios et chaînes adultes (800 et plus) et Netflix, Disney+.
     P().chaines.forEach(function (z) {
-      if (z.nr && z.nr < 800 && !/^(netflix|disney\+)/i.test(z.n) && zenderBasis(z)) zenders[zid(z)] = z;
+      if (z.nr && z.nr < 800 && !/^(netflix|disney\+)/i.test(z.n)) zenders[zid(z)] = z;
     });
     sporten = Object.keys(sporten).sort(function (a, b) { return sportNaam(a).localeCompare(sportNaam(b)); });
     c = sectie(T().hSport);
@@ -333,12 +340,12 @@
 
     var eersteLot = true;
     GROEPEN.forEach(function (g) {
-      var lot = Object.keys(zenders).map(function (k) { return zenders[k]; }).filter(function (z) { return z.g === g; });
+      var lot = Object.keys(zenders).map(function (k) { return zenders[k]; }).filter(function (z) { return groep(z) === g; });
       if (!lot.length) return;
-      c = sectie(T().hZender + " : " + T().groepen[g], eersteLot ? T().uZender : "");
+      c = sectie(T().hZender + " : " + T().groepen[g], eersteLot ? T().uZender : ""); c.className = "chips rijtje";
       eersteLot = false;
       lot.sort(function (a, b) { return a.nr - b.nr; })
-        .forEach(function (z) { chip(c, z.nr + " " + z.n + " " + z.l.replace("--", "") + (z.r ? " " + z.r : ""), keuze.zenders[zid(z)] !== 0, wissel(keuze.zenders, zid(z))); });
+        .forEach(function (z) { chip(c, z.nr + " " + z.n + " " + z.l.replace("--", "") + (z.r ? " " + z.r : ""), zenderAan(z), wissel(keuze.zenders, zid(z))); });
     });
 
     c = sectie(T().hScherm);
@@ -359,6 +366,7 @@
   function sluit() { if (history.state && history.state.p) history.back(); else dicht(); }
   window.addEventListener("popstate", dicht);
   $("open").onclick = open;
+  $("direct").onclick = function () { keuze.direct = keuze.direct ? 0 : 1; bewaar(); teken(); };
   [].forEach.call($("talen").children, function (b) {
     b.onclick = function () { keuze.ui = b.lang.toUpperCase(); bewaar(); teken(); };
   });
@@ -398,7 +406,7 @@
       if (e) focus(e); else if (k === "o") $("paneel").scrollTop = 0;
       return;
     }
-    var i = rijen.indexOf(a), d = dagen.indexOf(dag), kop = [].slice.call($("talen").children).concat($("open")), m = kop.indexOf(a);
+    var i = rijen.indexOf(a), d = dagen.indexOf(dag), kop = [].slice.call($("talen").children).concat($("direct"), $("open")), m = kop.indexOf(a);
     if (k === "l" || k === "r") {
       if (m >= 0) { e = kop[m + (k === "r" ? 1 : -1)]; if (e) focus(e); return; }
       d += k === "r" ? 1 : -1;

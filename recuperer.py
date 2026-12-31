@@ -4,8 +4,9 @@
 VOO ne publie pas de guide lisible par un script. Les émissions viennent donc de :
   - guide       : guide TV Pickx, pour les chaînes que VOO diffuse aussi (DAZN, La Une, TF1...)
   - calendrier  : calendrier Pickx Sports, pour DAZN les semaines suivantes (sans heures)
-  - playsports  : calendrier Telenet, pour Play Sports 1 et 2
+  - playsports  : guide TV public de Telenet, pour Play Sports 1 et 2 et pour savoir ce qui est en direct
   - voosport    : mon-programme-tv.be, pour VOOsport World 1 et 2
+  - journal     : directs du jour annoncés par la DH / Les Sports+
 Les numéros sont ceux de la liste officielle VOO. Écrit programme.js, que index.html affiche.
 
 Aucune dépendance : Python 3.9 ou plus récent suffit.
@@ -18,7 +19,7 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -27,8 +28,11 @@ API = "https://api.prod-ntvbe.tvapi-web.pickx.be/AGL/1.5/A/NLD/WEB/PXS/TRAY/"
 REGION = 4  # liste de chaînes Proximus utilisée pour retrouver les émissions
 OFFRES = "136,145,154,160,193,196,214,217,223,226,232"  # celles que le site public affiche
 URL_CALENDRIER = "https://sports.pickx.be/nl/"
-URL_PLAYSPORTS = ("https://www2.telenet.be/residential/nl/producten/telenet-tv/"
-                  "play-sports/sportkalender.html")
+URL_CHAINES = ("https://spark-prod-be.gnp.cloud.telenet.tv/eng/web/linear-service/v2/channels"
+               "?cityId=28001&language=nl&productClass=Orion-DASH")
+URL_GUIDE = "https://staticqbr-prod-be.gnp.cloud.telenet.tv/eng/web/epg-service-lite/be/nl/events/segments/"
+FOOTBALL = re.compile(r"premier league|bundesliga|la ?liga|serie a\b|ligue 1|pro league|croky cup|champions league|"
+                      r"europa league|conference league|super ?cup|\bfa cup\b|carabao|nations league|\bwsl\b", re.I)
 URL_VOOSPORT = "https://www.mon-programme-tv.be/chaine/"
 JOURS = 8
 SORTIE = Path(__file__).resolve().parent / "programme.js"
@@ -41,10 +45,6 @@ MOIS = {m: i for i, m in enumerate(
     "oktober november december".split(), 1)}
 LANGUES = {"nld": "NL", "dut": "NL", "fra": "FR", "fre": "FR", "eng": "EN", "deu": "DE",
            "ger": "DE", "ita": "IT", "spa": "ES", "por": "PT", "ara": "AR", "tur": "TR"}
-RESUMES = re.compile(r"samenvatting|jaaroverzicht|highlights|hoogtepunten|\bbest of\b|matchdag|weekly|"
-                     r"match of the day|final score|\bpodcast\b|\br[ée]sum[ée]", re.I)
-FITNESS = re.compile(r"nederland in beweging|yoga|fitness|sport [àa] la maison|aerobic|pilates", re.I)
-MAGAZINES = "Samenvattingen en magazines"
 # Le premier motif trouvé gagne : du plus précis au plus général.
 SPORTS = [(re.compile(m, re.I), s) for m, s in [
     (r"american ?football|football ?am[ée]rican|football ?am[ée]ricain|\bnfl\b", "American football"),
@@ -115,6 +115,165 @@ def trouver_sport(*textes):
     return None
 
 
+# ------------------------------------------- Tri : match ou événement, ou émission
+SPORTS_EQUIPES = {"Voetbal", "Basketbal", "American football", "IJshockey", "Handbal", "Rugby", "Hockey", "Zaalvoetbal", "Volleybal"}
+AFFICHE = re.compile(r"\S\s+[-–]\s+\S")      # « Équipe A - Équipe B »
+SANS_PROGRAMME = re.compile(r"^(geen uitzending|einde uitzending|fin des programmes|wordt aangekondigd|programma.s .*|programme [àa] (venir|communiquer)|"
+                            r"[àa] bient[ôo]t sur.*|teleshopping|t[ée]l[ée]-?achat|nieuws|news|the minute)$|bient[ôo]t sur voo", re.I)
+# Émissions où l'on discute, magazines et documentaires. Pour en retirer une autre, ajouter son nom ici.
+PLATEAU = re.compile(
+    r"\binside\b|gameday|nfl extra|ongefilterd|(sans|non) filtre|road ?trip|making of|\bshow\b|ballroom|chalet club|"
+    r"\bmagazine\b|\bpodcast\b|\bpreview\b|voorbeschouwing|nabeschouwing|persconferentie|conf[ée]rence de presse|\bfiles\b|\bstories\b|"
+    r"motorstories|gearing up|the contenders|jockey fit|faultless|wereld van luiten|world of luiten|anatomy of|serving sunshine|"
+    r"match that changed|\btg sport\b|t[ée]l[ée]foot|stade 2|100 ?% sport|sport ?week-?end|final score|match of the day|"
+    r"r[ée]tro sport|david goffin|fish my city|alors on bouge|iedereen beweegt|nederland in beweging|elfstedentocht 1997|"
+    r"yoga|fitness|sport [àa] la maison|aerobic|pilates|documentaire|documentary|inside line|fastzone|megan.s (the )?ride|meg and simon|dream big|mustangs. corral|racehorse week|equus worldwide|fox-pitt|being sven|fighting for freedom|secrets of|extreme iceland|martial arts$|teledeporte|expressports|sportclub|midmid|el presidente|allez l.union|^being |laatste duel|post-season|backstage pass|eleven retro|(œ|oe)il des pros|film officiel|official film|andere tijden|studio sport$", re.I)
+RESUMES = re.compile(r"samenvatting|jaaroverzicht|highlights|hoogtepunten|\bbest (of|moments|plays|dunks)\b|top plays|wrapped|^matchdag$|weekly|\breview\b|\bh/l\b|"
+                     r"(meilleurs|grands|beaux) moments|temps forts|\br[ée]sum[ée]s?\b|r[ée]trospective", re.I)
+GENRES_PLATEAU = re.compile(r"magazine|documentary|\btalk|news|fitness", re.I)
+
+
+def raison_retrait(titre, detail, sport, minutes, direct, bouquet, genres="", equipes=False, evenement=False):
+    """Pourquoi l'émission n'est pas affichée, ou None si c'est un match ou un événement. En cas de doute : None.
+    « ? » à la fin : à retirer seulement si aucune source ne l'annonce en direct."""
+    court = detail if len(detail) < 70 and not direct else ""
+    match = equipes or bool(AFFICHE.search(titre) and sport in SPORTS_EQUIPES)
+    if SANS_PROGRAMME.search(titre):
+        return "pas de programme"
+    if RESUMES.search(titre):
+        return "résumé"
+    if RESUMES.search(court):
+        return "résumé ?"
+    if PLATEAU.search(titre) or (not match and PLATEAU.search(court)):
+        return "émission"
+    if match:
+        return "résumé" if minutes < 35 and not direct and sport in SPORTS_EQUIPES else None
+    if direct:
+        return "remplissage" if bouquet and minutes < (40 if evenement else 60) else None
+    if GENRES_PLATEAU.search(genres):
+        return "émission ?"
+    return "remplissage" if bouquet and minutes < 40 else None
+
+
+# ------------------------------------------------ Étiquettes : LIVE, rediffusion
+ECART = 15 * 60000      # différence d'heure acceptée entre deux guides
+
+
+def cle_chaine(nom):
+    n = re.sub(r"^rtbf\s|\s(tv|belgique)$", "", nom.lower())
+    n = re.sub(r"[^a-z0-9+]", "", n)
+    return {"eurosport": "eurosport1", "bbcone": "bbc1", "bbctwo": "bbc2", "voosportworld1": "voosport1", "voosportworld2": "voosport2"}.get(n, n)
+
+
+def index_directs(emissions):
+    """[(chaîne, langue, début, sport, direct)] -> {chaîne: {langue: [...]}}, seulement si le guide y signale des directs."""
+    index = {}
+    for nom, langue, s, sport, direct in emissions:
+        index.setdefault(cle_chaine(nom), {}).setdefault(langue, []).append((s, sport, direct))
+    return {c: lots for c, lots in index.items() if any(d for lot in lots.values() for _, _, d in lot)}
+
+
+def voisins(index, z, x):
+    """Ce que l'autre guide dit de la même chaîne à la même heure : liste de vrai (direct) ou faux."""
+    lots = index.get(cle_chaine(z["n"]), {})
+    if z["l"] in lots:
+        return [d for s, _, d in lots[z["l"]] if abs(s - x["s"]) <= ECART]
+    # Pas la même version (FR ou NL) : il faut au moins que ce soit le même sport.
+    return [d for lot in lots.values() for s, sport, d in lot if abs(s - x["s"]) <= ECART and sport == x["sport"]]
+
+
+def noter_retrait(retires, x, raison, chaine):
+    """Compte l'émission retirée. Vrai si elle est retirée tout de suite, faux s'il faut d'abord vérifier le direct."""
+    cle = f"{raison.rstrip(' ?')} | {chaine['n']} | {x['t']}"
+    if raison.endswith("?"):
+        x["retrait"] = cle
+        return False
+    retires[cle] += 1
+    return True
+
+
+def ecarter(lignes, retires):
+    """Après la vérification du direct : retire les magazines et résumés que personne n'annonce en direct."""
+    gardees = []
+    for x in lignes:
+        cle = x.pop("retrait", None)
+        if cle and not x["live"]:
+            retires[cle] += len(x["z"])
+        else:
+            gardees.append(x)
+    return gardees
+
+
+def etiqueter(lignes, sur, telenet, journal):
+    """live = direct confirmé ; redif = rediffusion ; aucun des deux = on ne sait pas.
+    sur(chaîne) : vrai si le guide lu signale lui-même les directs de cette chaîne."""
+    passes = {}
+    for x in sorted((x for x in lignes if x["s"]), key=lambda x: x["s"]):
+        noms = {cle_chaine(z["n"]) for z in x["z"]}
+        ailleurs = [d for z in x["z"] for d in voisins(telenet, z, x)]
+        sport = x["sport"]
+        if any(ailleurs) or any(n in noms and x["s"] - 10 * 60000 <= s <= min(x["e"] - 10 * 60000, x["s"] + 45 * 60000)
+                               and sp == sport for n, s, sp in journal):
+            x["live"] = True
+        affiche = x["t"].lower() if AFFICHE.search(x["t"]) and sport in SPORTS_EQUIPES else None
+        deja = affiche in passes and x["s"] - passes[affiche] < 3 * 86400000
+        if not x["live"] and (any(sur(z) for z in x["z"]) or ailleurs or deja):
+            x["redif"] = True
+        if affiche:
+            passes[affiche] = x["s"]
+    return lignes
+
+
+# ------------------------------------ Directs du jour annoncés par la DH / Les Sports+
+URL_DH = "https://www.dhnet.be/sports/omnisports/"
+CHAINES_DH = {"eén": ["vrt1"], "een": ["vrt1"], "canvas": ["vrtcanvas"], "sporza": ["vrt1", "vrtcanvas"], "eurosport": ["eurosport1", "eurosport2"],
+              "bbc 1": ["bbc1"], "bbc 2": ["bbc2"], "holland 1": ["npo1"], "holland 2": ["npo2"], "holland 3": ["npo3"],
+              "rtl-tvi": ["rtltvi"], "dazn": []}
+SPORTS_DH = [("cyclo-cross", "Veldrijden"), ("euroligue|nba|basket", "Basketbal"), ("foot us", "American football"), ("fl[ée]chettes", "Darts"),
+             ("saut [àa] ski|biathlon|ski |combin[ée]|luge|bobsleigh|patinage|skeleton|snowboard|short-?track", "Wintersport"),
+             ("[ée]quitation|jumping", "Paardensport"), ("sports de combat|ufc|boxe", "Vechtsport"), ("moto|formule|automobil", "Autosport"),
+             ("hockey sur gazon", "Hockey"), ("voile|natation|aviron", "Watersport")]
+
+
+def lire_journal(aujourdhui):
+    """Articles d'hier et d'aujourd'hui (« les directs sport de ce... ») -> [(chaîne, début, sport)]."""
+    accueil, directs = telecharger(URL_DH), []
+    for jour in (aujourdhui - timedelta(days=1), aujourdhui):
+        m = re.search(r"/sports/omnisports/%s/[a-z0-9-]*directs-sport[A-Za-z0-9-]*/?" % jour.strftime("%Y/%m/%d"), accueil)
+        if m:
+            directs += lire_article(telecharger("https://www.dhnet.be" + m.group(0)), jour)
+    if not directs:
+        raise ValueError("liste du jour pas encore publiée")
+    print(f"DH : {len(directs)} directs annoncés")
+    return directs
+
+
+def lire_article(page, jour):
+    directs, rubrique = [], ""
+    for bloc in re.findall(r"<(h[2-5]|li|p)\b[^>]*>(.*?)</\1>", page, re.S | re.I):
+        texte = propre(re.sub(r"<[^>]+>", " ", bloc[1]))
+        m = re.match(r"(\d{1,2})\s?h\s?(\d{2})?\s*:?\s+(.+)$", texte)
+        if not m:
+            rubrique = texte if len(texte) < 40 else rubrique
+            continue
+        h = int(m.group(1))
+        if h > 23:
+            continue
+        j = jour + timedelta(days=1) if h < 6 else jour     # « 02h00 » = la nuit suivante
+        debut = int(datetime(j.year, j.month, j.day, h, int(m.group(2) or 0), tzinfo=BRUXELLES).timestamp() * 1000)
+        quoi = rubrique + " " + m.group(3)
+        sport = next((s for motif, s in SPORTS_DH if re.search(motif, quoi, re.I)), None) or trouver_sport(rubrique, m.group(3))
+        for nom in re.split(r",", re.sub(r"\([^)]*\)", "", m.group(3))):
+            nom = propre(nom).lower()
+            # Le premier nom est collé au titre : on garde la chaîne qui termine le texte.
+            connu = next((c for c in sorted(CHAINES_DH, key=len, reverse=True) if nom == c or nom.endswith(" " + c)), None)
+            autre = re.search(r"(voosport world \d|play sports \d|pickx\+ sports \d+|vtm(?: \d)?|rtl club|rtl plug|la une|tipik|la trois|tf1|"
+                              r"france \d|ard|zdf|ketnet|ab3|be 1|npo \d|play \w+)$", nom)
+            for c in CHAINES_DH[connu] if connu else [cle_chaine(autre.group(1))] if autre else []:
+                directs.append((c, debut, sport))
+    return directs
+
+
 # ------------------------------------------------- Numéros VOO (liste du 11/10/2026)
 # (nom dans le guide, langue) -> (nom affiché, numéro, groupe, zone)
 # zone : "Bxl" = Bruxelles seulement, "DG" = Communauté germanophone seulement.
@@ -179,7 +338,7 @@ def fiche(n, nr, g="orange", l="FR", r=""):
     return {"n": n, "l": l, "g": g, "nr": nr, "r": r}
 
 
-PLAYSPORTS = {"Play Sports 1": fiche("Play Sports 1", 33), "Play Sports 2": fiche("Play Sports 2", 34)}
+PLAYSPORTS = {("Play Sports 1", "FR"): fiche("Play Sports 1", 33), ("Play Sports 2", "FR"): fiche("Play Sports 2", 34)}
 VOOSPORT = {"302/programme-television-voo-sport-world-1": fiche("VOOsport World 1", 30),
             "303/programme-television-voo-sport-world-2": fiche("VOOsport World 2", 31)}
 
@@ -235,36 +394,35 @@ def lire_lot(ids, debut, fin):
     return programmes
 
 
-def garder(m, chaine):
+def garder(m, chaine, retires):
     """Transforme un programme du guide en ligne de la page, ou None."""
     brut = propre(m.get("title"))
     genres = " ".join(m.get("genres") or [])
     direct = bool(re.match(r"(LIVE|EN DIRECT|DIRECT)\s*:", brut, re.I))
     if "Filler" in genres or not (direct or m.get("subcategory") == "Sports"):
         return None
-    if chaine["g"] == "orange" and not direct:
-        return None         # rediffusion ou magazine
     titre = re.sub(r"^(LIVE|EN DIRECT|DIRECT)\s*:\s*", "", brut, flags=re.I)
     mots = (m.get("extendedMetadata") or {}).get("keywords", "")
     detail = propre(m.get("episodeTitle")) or propre(m.get("longDescription"))
     detail = re.sub(r"^(LIVE|EN DIRECT|DIRECT)\s*:\s*", "", detail, flags=re.I)
-    if FITNESS.search(titre):
-        return None
-    if not direct and (re.search(r"magazine|documentary|\btalk|news", genres, re.I) or RESUMES.search(titre + " " + detail)):
-        sport = MAGAZINES
-    elif trouver_sport(titre) == "Veldrijden":
+    if trouver_sport(titre) == "Veldrijden":
         sport = "Veldrijden"    # Proximus le range parfois dans « Cycling »
     else:
         sport = trouver_sport(genres, titre, mots, detail) or "Andere sport"
+    bouquet = chaine["g"] == "orange"
+    if bouquet and sport in SPORTS_EQUIPES and not AFFICHE.search(titre) and len(detail) < 70 and AFFICHE.search(detail):
+        titre, detail = detail, titre       # l'affiche en grand, la compétition en dessous
+    raison = raison_retrait(titre, detail, sport, (m["airingEndTime"] - m["airingStartTime"]) / 60000, direct, bouquet, genres)
     if len(detail) > 110:
         detail = detail[:107].rsplit(" ", 1)[0] + "…"
     if detail.strip(".").lower() in ("", titre.lower(), "sports"):
         detail = ""
     d = datetime.fromtimestamp(m["airingStartTime"] / 1000, BRUXELLES)
     f = datetime.fromtimestamp(m["airingEndTime"] / 1000, BRUXELLES)
-    return {"d": d.date().isoformat(), "h": d.strftime("%H:%M"), "f": f.strftime("%H:%M"),
-            "s": m["airingStartTime"], "e": m["airingEndTime"], "sport": sport,
-            "t": titre, "st": detail, "live": direct, "z": [chaine]}
+    x = {"d": d.date().isoformat(), "h": d.strftime("%H:%M"), "f": f.strftime("%H:%M"),
+         "s": m["airingStartTime"], "e": m["airingEndTime"], "sport": sport,
+         "t": titre, "st": detail, "live": direct, "z": [chaine]}
+    return None if raison and noter_retrait(retires, x, raison, chaine) else x
 
 
 def regrouper(lignes):
@@ -276,7 +434,8 @@ def regrouper(lignes):
             if x["s"] - y["s"] > 30 * 60 * 1000:
                 continue
             if (y["t"].lower() == x["t"].lower() and y["live"] == x["live"] and y["sport"] == x["sport"]
-                    and x["z"][0]["nr"] not in [z["nr"] for z in y["z"]]):
+                    and y.get("redif") == x.get("redif") and (y["st"] == x["st"] or AFFICHE.search(x["t"]))
+                    and not [z for z in x["z"] if z in y["z"]]):
                 y["z"] += x["z"]
                 y["e"], y["f"] = max((y["e"], y["f"]), (x["e"], x["f"]))
                 break
@@ -286,7 +445,7 @@ def regrouper(lignes):
     suite = []
     for y in resultat:
         y["z"].sort(key=lambda z: z["nr"])
-        x = next((x for x in suite[-60:] if x["e"] == y["s"] and x["t"] == y["t"] and x["z"] == y["z"]
+        x = next((x for x in suite[-60:] if x["e"] == y["s"] and x["t"] == y["t"] and x["st"] == y["st"] and x["z"] == y["z"]
                   and x["sport"] == y["sport"] and not y["live"]), None)
         if x:
             x["e"], x["f"] = y["e"], y["f"]
@@ -297,7 +456,7 @@ def regrouper(lignes):
 
 def lire_guide(aujourdhui):
     chaines = lire_chaines()
-    ids, lignes, vus, rates, demandes = list(chaines), [], set(), 0, 0
+    ids, lignes, vus, retires, rates, demandes = list(chaines), [], set(), Counter(), 0, 0
     for j in range(JOURS):
         jour = aujourdhui + timedelta(days=j)
         debut, fin = (int(datetime(x.year, x.month, x.day, tzinfo=BRUXELLES).timestamp() * 1000)
@@ -315,7 +474,7 @@ def lire_guide(aujourdhui):
                 if canal not in chaines or not cle[1] or cle in vus:
                     continue
                 vus.add(cle)
-                ligne = garder(m, chaines[canal])
+                ligne = garder(m, chaines[canal], retires)
                 if ligne:
                     lignes.append(ligne)
     if rates * 5 > demandes:
@@ -324,7 +483,7 @@ def lire_guide(aujourdhui):
         raise ValueError("aucun sport trouvé : le guide a peut-être changé")
     print(f"Guide : {len(chaines)} chaînes, {len(vus)} programmes, {len(lignes)} de sport")
     dernier = max(datetime.fromtimestamp(s / 1000, BRUXELLES).date() for _, s in vus)
-    return {"items": regrouper(lignes), "jusqu_au": dernier.isoformat(),
+    return {"lignes": lignes, "retires": retires, "jusqu_au": dernier.isoformat(),
             "chaines": sorted([*chaines.values(), *PLAYSPORTS.values(), *VOOSPORT.values()],
                               key=lambda c: c["nr"])}
 
@@ -405,47 +564,58 @@ def completer(calendrier, guide):
     return sorted(resultat, key=lambda x: x["d"])
 
 
-# ---------------------------------------------------- Play Sports (calendrier Telenet)
-class LecteurTelenet(HTMLParser):
-    """Transforme la page en lignes : ('h2'|'p'|'autre', texte)."""
-    BLOCS = {"div", "section", "table", "tr", "td", "th", "ul", "li", "h1", "h3", "h4", "h5", "h6"}
+# ------------------------------------------- Guide TV de Telenet : directs et Play Sports
+def lire_telenet(aujourdhui):
+    """Le guide de Telenet dit si une émission est en direct. Il donne aussi les programmes de Play Sports 1 et 2."""
+    chaines = {}
+    for c in json.loads(telecharger(URL_CHAINES)):
+        nom = re.sub(r"\s*\bHD\s*(?=\d)", " ", propre(c.get("name")))      # « Play Sports HD1 FR »
+        if c.get("logicalChannelNumber") and nom:
+            chaines[c["id"]] = (re.sub(r"[\s.]+(FR|NL|HD|Vl)$", "", nom, flags=re.I), "FR" if re.search(r"[\s.]FR$|^RT[BL]|^(TF1|TMC|TFX|France|AB|LN24|TV5|Be )", nom) else "NL")
+    if len(chaines) < 40:
+        raise ValueError(f"seulement {len(chaines)} chaînes trouvées")
+    lignes, emissions, retires, vus, rates = [], [], Counter(), set(), 0
+    premier = datetime(aujourdhui.year, aujourdhui.month, aujourdhui.day, tzinfo=timezone.utc) - timedelta(hours=6)
+    for i in range(JOURS * 4 + 1):      # un fichier par tranche de 6 heures (heure UTC)
+        tranche = premier + timedelta(hours=6 * i)
+        time.sleep(0.5)
+        try:
+            entrees = json.loads(telecharger(f"{URL_GUIDE}{tranche:%Y%m%d%H}0000")).get("entries") or []
+        except (OSError, ValueError) as e:
+            rates += 1
+            print(f"Note : tranche {tranche:%d/%m %Hh} non lue ({e})")
+            continue
+        for entree in entrees:
+            canal = entree.get("channelId")
+            for e in (entree.get("events") or []) if canal in chaines else []:
+                cle = (canal, e.get("startTime"))
+                if not cle[1] or not e.get("endTime") or cle in vus:
+                    continue
+                vus.add(cle)
+                direct = bool(e.get("isLive"))
+                titre, detail = propre(e.get("title")), propre(e.get("seriesName"))
+                sport = trouver_sport(titre, detail) or ("Voetbal" if FOOTBALL.search(titre + " " + detail) else "Andere sport")
+                emissions.append((*chaines[canal], e["startTime"] * 1000, sport, direct))
+                chaine = PLAYSPORTS.get(chaines[canal])
+                if not chaine:
+                    continue
+                equipes, evenement = bool(e.get("isSportsTeamEvent")), bool(e.get("isSportsSportEvent"))
+                if (equipes or AFFICHE.search(detail)) and detail:
+                    titre, detail = detail, titre       # l'affiche en grand, la compétition en dessous
+                raison = raison_retrait(titre, detail, sport, (e["endTime"] - e["startTime"]) / 60, direct, True, "", equipes, evenement)
+                d, f = (datetime.fromtimestamp(e[c], BRUXELLES) for c in ("startTime", "endTime"))
+                x = {"d": d.date().isoformat(), "h": d.strftime("%H:%M"), "f": f.strftime("%H:%M"),
+                     "s": e["startTime"] * 1000, "e": e["endTime"] * 1000, "sport": sport, "t": titre,
+                     "st": "" if detail.lower() == titre.lower() else detail, "live": direct, "z": [chaine]}
+                if not raison or not noter_retrait(retires, x, raison, chaine):
+                    lignes.append(x)
+    if rates > 8 or not emissions:
+        raise ValueError(f"{rates} tranches non lues, {len(emissions)} émissions")
+    print(f"Telenet : {len(emissions)} émissions, {len(lignes)} matchs ou événements sur Play Sports 1 et 2")
+    return {"lignes": lignes, "directs": index_directs(emissions), "retires": retires}
 
-    def __init__(self):
-        super().__init__()
-        self.lignes, self.tampon, self.mode, self.muet = [], [], "autre", 0
 
-    def vider(self):
-        texte = propre("".join(self.tampon))
-        if texte:
-            self.lignes.append((self.mode, texte))
-        self.tampon = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self.muet += 1
-        elif tag == "br" or tag in self.BLOCS:
-            self.vider()
-        elif tag in ("h2", "p"):
-            self.vider()
-            self.mode = tag
-
-    def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self.muet = max(0, self.muet - 1)
-        elif tag in ("h2", "p"):
-            self.vider()
-            self.mode = "autre"
-        elif tag in self.BLOCS:
-            self.vider()
-
-    def handle_data(self, data):
-        if not self.muet:
-            self.tampon.append(data)
-
-
-LIGNE_TELENET = re.compile(r"^(\d{1,2})/(\d{1,2})\s+(.+?)\s+(\d{1,2})\s*[uUhH:]\s*(\d{2})\s*\|\s*(.+)$")
-
-
+# --------------------------------------------- VOOsport World (mon-programme-tv.be)
 def ligne(jour, heure, fin, sport, titre, detail, direct, chaine, duree):
     """fin = heure de fin connue (datetime) ou None ; duree = minutes supposées pour savoir quand retirer la ligne."""
     debut = datetime(jour.year, jour.month, jour.day, *heure, tzinfo=BRUXELLES)
@@ -455,32 +625,7 @@ def ligne(jour, heure, fin, sport, titre, detail, direct, chaine, duree):
             "t": titre, "st": detail, "live": direct, "z": [chaine]}
 
 
-def lire_playsports(page, aujourdhui):
-    lecteur = LecteurTelenet()
-    lecteur.feed(page)
-    lecteur.vider()
-    items, lues, rubrique, competition = [], 0, "", ""
-    for mode, texte in lecteur.lignes:
-        m = LIGNE_TELENET.match(texte)
-        if mode == "h2":
-            rubrique, competition = texte, ""
-        elif m:
-            lues += 1
-            jour, mois, titre, h, mn, chaines = m.groups()
-            for nom in (propre(c) for c in re.split(r"\s*(?:,|&|\+| en )\s*", chaines)):
-                if nom in PLAYSPORTS:
-                    items.append(ligne(deviner_annee(int(jour), int(mois), aujourdhui), (int(h), int(mn)), None,
-                                       trouver_sport(rubrique) or "Andere sport", titre, competition, True,
-                                       PLAYSPORTS[nom], 135))
-        elif mode == "autre":
-            competition = texte
-    if not lues:
-        raise ValueError("aucune ligne trouvée : la page a peut-être changé")
-    return {"items": items}
-
-
-# --------------------------------------------- VOOsport World (mon-programme-tv.be)
-def lire_voosport_jour(page, jour, chaine):
+def lire_voosport_jour(page, jour, chaine, retires):
     """Une journée d'une chaîne. L'affiche exacte et le direct n'y sont pas toujours indiqués."""
     emissions = []
     for bloc in page.partition("day_sublist")[2].split('<div class="box')[1:]:
@@ -497,8 +642,6 @@ def lire_voosport_jour(page, jour, chaine):
     items = []
     for i, (j, heure, c) in enumerate(emissions):
         titre, detail = c["title"], c["episode"]
-        if re.search(r"bient[ôo]t sur voo|fin des programmes", titre, re.I):
-            continue
         debut = datetime(j.year, j.month, j.day, *heure, tzinfo=BRUXELLES)
         fin = None
         if i + 1 < len(emissions):
@@ -507,21 +650,22 @@ def lire_voosport_jour(page, jour, chaine):
             if fin - debut > timedelta(hours=4):
                 fin = None
         sport = trouver_sport(titre, detail) or "Andere sport"
-        if not c["type"].lower().startswith("sport") or RESUMES.search(titre + " " + detail):
-            sport = MAGAZINES
-        items.append(ligne(j, heure, fin, sport, titre, "" if detail.lower() == titre.lower() else detail,
-                           False, chaine, 150))
+        minutes = (fin - debut).total_seconds() / 60 if fin else 150
+        raison = raison_retrait(titre, detail, sport, minutes, False, False, "" if c["type"].lower().startswith("sport") else "magazine")
+        x = ligne(j, heure, fin, sport, titre, "" if detail.lower() == titre.lower() else detail, False, chaine, 150)
+        if not raison or not noter_retrait(retires, x, raison, chaine):
+            items.append(x)
     return emissions, items
 
 
 def lire_voosport(aujourdhui):
-    items, vus, lues = [], set(), 0
+    items, vus, retires, lues = [], set(), Counter(), 0
     for site_id, chaine in VOOSPORT.items():
         for j in range(JOURS):
             jour = aujourdhui + timedelta(days=j)
             time.sleep(1)
             page = telecharger(f"{URL_VOOSPORT}{jour:%d%m%Y}/{site_id}.html")
-            emissions, lot = lire_voosport_jour(page, jour, chaine)
+            emissions, lot = lire_voosport_jour(page, jour, chaine, retires)
             lues += len(emissions)
             for x in lot:
                 if (chaine["nr"], x["s"]) not in vus:
@@ -529,7 +673,7 @@ def lire_voosport(aujourdhui):
                     items.append(x)
     if not lues:
         raise ValueError("aucune émission trouvée : la page a peut-être changé")
-    return {"items": items}
+    return {"lignes": items, "retires": retires}
 
 
 # ----------------------------------------------------------------- Écriture
@@ -541,6 +685,13 @@ def ancien_programme():
         return {}
 
 
+def retires_lisibles(lu, total):
+    """Ce qui n'est pas affiché, pour contrôle : « raison | chaîne | titre » et le nombre de passages."""
+    for source in lu.values():
+        total.update(source.get("retires", {}) if isinstance(source, dict) else {})
+    return dict(total.most_common(400))
+
+
 def construire(sources, maintenant, ancien):
     lu, etat, erreurs = {}, {}, []
     for nom, fonction in sources.items():
@@ -548,12 +699,23 @@ def construire(sources, maintenant, ancien):
             lu[nom] = fonction(maintenant.date())
             etat[nom] = {"ok": True, "lu_le": maintenant.isoformat(timespec="minutes")}
         except Exception as e:  # une source en panne ne doit pas vider la page
+            if nom == "journal":        # la DH ne sert qu'à confirmer : son absence n'est pas une erreur
+                print("Note : DH non lue,", e)
+                continue
             erreurs.append(f"{nom} : {e}")
             etat[nom] = {"ok": False, "lu_le": ancien.get("sources", {}).get(nom, {}).get("lu_le")}
 
     def anciens(nom):
         return [x for x in ancien.get("items", []) if x.get("src") == nom]
 
+    directs, retires = lu["playsports"]["directs"] if "playsports" in lu else {}, Counter()
+
+    def finir(lignes):      # le guide signale lui-même les directs de DAZN et de Play Sports, pas ceux de VOOsport World
+        lignes = etiqueter(lignes, lambda z: z["g"] == "orange" and not z["n"].startswith("VOO"), directs, lu.get("journal", []))
+        return regrouper(ecarter(lignes, retires))
+
+    if "guide" in lu:
+        lu["guide"]["items"] = finir(lu["guide"]["lignes"])
     guide = lu.get("guide") or {
         "items": anciens("guide"), "chaines": ancien.get("chaines", []),
         "jusqu_au": ancien.get("jusqu_au") or (maintenant.date() - timedelta(days=1)).isoformat()}
@@ -561,14 +723,15 @@ def construire(sources, maintenant, ancien):
         "guide": guide["items"],
         "calendrier": completer(lu["calendrier"], guide) if "calendrier" in lu
         else [x for x in anciens("calendrier") if x["d"] > guide["jusqu_au"]],
-        "playsports": lu["playsports"]["items"] if "playsports" in lu else anciens("playsports"),
-        "voosport": lu["voosport"]["items"] if "voosport" in lu else anciens("voosport"),
+        "playsports": finir(lu["playsports"]["lignes"]) if "playsports" in lu else anciens("playsports"),
+        "voosport": finir(lu["voosport"]["lignes"]) if "voosport" in lu else anciens("voosport"),
     }
     aujourdhui, debut = maintenant.date().isoformat(), int(maintenant.timestamp() * 1000)
     items = [dict(x, src=nom) for nom, lot in lots.items() for x in lot
              if (x["e"] > debut if x["e"] else x["d"] >= aujourdhui)]
     items.sort(key=lambda x: (x["d"], x["h"] or "99:99", x["z"][0]["nr"]))
-    return {"sources": etat, "jusqu_au": guide["jusqu_au"], "chaines": guide["chaines"], "items": items}, erreurs
+    return {"sources": etat, "jusqu_au": guide["jusqu_au"], "chaines": guide["chaines"], "items": items,
+            "retires": retires_lisibles(lu, retires)}, erreurs
 
 
 def ecrire(programme):
@@ -580,7 +743,8 @@ def main():
     programme, erreurs = construire({
         "guide": lire_guide,
         "calendrier": lambda j: lire_calendrier(telecharger(URL_CALENDRIER), j),
-        "playsports": lambda j: lire_playsports(telecharger(URL_PLAYSPORTS), j),
+        "playsports": lire_telenet,
+        "journal": lire_journal,
         "voosport": lire_voosport,
     }, datetime.now(BRUXELLES), ancien_programme())
     ecrire(programme)
